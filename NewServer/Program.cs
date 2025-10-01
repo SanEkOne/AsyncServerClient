@@ -2,6 +2,10 @@
 using System.Net;
 using System.Text;
 using System.Collections.Concurrent;
+using System;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading.Tasks;
 
 class Server
 {
@@ -62,7 +66,6 @@ class Server
             Console.WriteLine($"Сталася помилка: {ex.Message}");
         }
     }
-
     private static async Task ProcessMessages()
     {
         while (true)
@@ -74,8 +77,6 @@ class Server
                 Console.WriteLine($"Процес клієнта надіслав повідомлення: {message}");
 
                 await Task.Delay(2000); // імітація складних обчислень на стороні сервера
-
-                //var response = new string(message.Reverse().ToArray());
                 var response = "";
                 DateTime now = DateTime.Now;
 
@@ -83,6 +84,14 @@ class Server
                     response = now.ToShortDateString();
                 else if (message == "Time")
                     response = now.ToLongTimeString();
+                else if (message == "Kyiv")
+                    response = await GetWeather("Kyiv");
+                else if (message == "Odessa")
+                    response = await GetWeather("Odessa"); 
+                else if (message == "Euro")
+                    response = await GetExchangeRate();
+                else if (message == "Bitcoin")
+                    response = await GetBitcoinRate();
                 else
                     response = "Unknown command";
 
@@ -95,4 +104,88 @@ class Server
             await Task.Delay(100);  // трохи відпочиваємо перед перевіркою черги :)
         }
     }
+
+    static async Task<string> GetExchangeRate()
+    {
+        try
+        {
+            using var client = new HttpClient();
+
+            var response = await client.GetStringAsync("https://api.exchangerate-api.com/v4/latest/EUR");
+
+            var jsonDocument = JsonDocument.Parse(response);
+            var rates = jsonDocument.RootElement.GetProperty("rates");
+
+            if (rates.TryGetProperty("UAH", out var uahRate))
+            {
+                double rate = uahRate.GetDouble();
+                string result = $"Актуальный курс EUR/UAH: {rate:F2} гривен за 1 евро";
+                Console.WriteLine(result);
+                Console.WriteLine($"Дата обновления: {DateTime.Now:dd.MM.yyyy HH:mm}");
+                return result; 
+            }
+
+            return "Курс не найден";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка при получении курса: {ex.Message}");
+            return $"Ошибка: {ex.Message}";
+        }
+    }
+
+
+    static async Task<string> GetBitcoinRate()
+    {
+        try
+        {
+            using var client = new HttpClient();
+
+            var response = await client.GetStringAsync("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,uah");
+
+            var jsonDocument = JsonDocument.Parse(response);
+            var bitcoin = jsonDocument.RootElement.GetProperty("bitcoin");
+
+            var usdRate = bitcoin.GetProperty("usd").GetDouble();
+            var uahRate = bitcoin.GetProperty("uah").GetDouble();
+
+            return $"BTC: ${usdRate:F2} | {uahRate:F2} грн";
+        }
+        catch (Exception ex)
+        {
+            return $"Помилка отримання курсу Bitcoin: {ex.Message}";
+        }
+    }
+
+    static async Task<string> GetWeather(string city)
+    {
+        try
+        {
+            using var client = new HttpClient();
+            client.Timeout = TimeSpan.FromSeconds(10);
+
+            var response = await client.GetStringAsync($"https://wttr.in/{city}?format=j1");
+
+            using var jsonDocument = JsonDocument.Parse(response);
+            var current = jsonDocument.RootElement.GetProperty("current_condition")[0];
+
+            var temp = current.GetProperty("temp_C").GetString();
+            var feelsLike = current.GetProperty("FeelsLikeC").GetString();
+            var humidity = current.GetProperty("humidity").GetString();
+            var description = current.GetProperty("weatherDesc")[0].GetProperty("value").GetString();
+            var wind = current.GetProperty("windspeedKmph").GetString();
+
+            return $"🌤 Погода в {city}:\n" +
+                   $"Температура: {temp}°C\n" +
+                   $"Відчувається як: {feelsLike}°C\n" +
+                   $"Вологість: {humidity}%\n" +
+                   $"Вітер: {wind} км/год\n" +
+                   $"Стан: {description}";
+        }
+        catch (Exception ex)
+        {
+            return $"Помилка отримання погоди в {city}: {ex.Message}";
+        }
+    }
+
 }

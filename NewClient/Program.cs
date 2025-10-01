@@ -9,6 +9,7 @@ class Client
 
     static async Task Main()
     {
+        Console.OutputEncoding = Encoding.UTF8;
         Console.Title = "CLIENT SIDE";
         try
         {
@@ -19,22 +20,42 @@ class Client
             await clientSocket.ConnectAsync(remoteEndPoint);
             Console.WriteLine("Підключення до сервера встановлено.");
 
-            string[] commands = new string[2];
+
+            string[] commands = new string[6];
             commands[0] = "Time";
             commands[1] = "Date";
+            commands[2] = "Kyiv";
+            commands[3] = "Odessa";
+            commands[4] = "Euro";
+            commands[5] = "Bitcoin";
 
             var sendingTask = Task.Run(async () =>
             {
                 while (true)
                 {
-                    Console.Write("1 - Час\n2 - Дата\n3 - Вихід\n");
+                    Console.Clear();
+                    Console.Write("1 - Час\n2 - Дата\n3 - Погода\n4 - Курс євро\n5 - Курс биткоін\n0 - Вихід\n");
                     var message = "";
-                    string num = Console.ReadLine();
-                    if (num == "1")
+                    int num = Convert.ToInt32(Console.ReadLine());
+                    if (num == 1)
                         message = commands[0];
-                    else if (num == "2")
+                    else if (num == 2)
                         message = commands[1];
-                    else if (num == "3")
+                    else if (num == 3)
+                    {
+                        Console.WriteLine("Місто:\n1 - Одеса\n2 - Київ");
+                        int cityNum = Convert.ToInt32(Console.ReadLine());
+                        if (cityNum == 1)
+                            message = commands[3];
+                        else if (cityNum == 2)
+                            message = commands[2];
+                    }
+                    else if (num == 4)
+                        message = commands[4];
+                    else if (num == 5)
+                        message = commands[5];
+
+                    else if (num == 0)
                         break;
                     else
                         Console.WriteLine("некоректна відповідь");
@@ -47,22 +68,23 @@ class Client
                 clientSocket.Shutdown(SocketShutdown.Send);
             });
 
+            // завдання отримання повідомлень
             var receivingTask = Task.Run(async () =>
             {
+                var buffer = new byte[DEFAULT_BUFLEN];
                 while (true)
                 {
-                    var buffer = new byte[DEFAULT_BUFLEN];
-                    int bytesReceived = await clientSocket.ReceiveAsync(new ArraySegment<byte>(buffer), SocketFlags.None);
+                    int bytesReceived = await clientSocket.ReceiveAsync(buffer);
                     if (bytesReceived > 0)
                     {
-                        string response = Encoding.UTF8.GetString(buffer, 0, bytesReceived);
-                        Console.Title = $"Відповідь від сервера: {response}";
-                        Console.WriteLine($"Відповідь від сервера: {response}");
+                        var response = Encoding.UTF8.GetString(buffer, 0, bytesReceived);
+                        // Console.Clear();
+                        // Console.Title = $"Відповідь від сервера: {response}";
+                        Console.WriteLine($"\nВідповідь від сервера: {response}");
                     }
                     else
-                    {
+                        // якщо сервер закрив з’єднання, вийти з циклу
                         break;
-                    }
                 }
             });
 
